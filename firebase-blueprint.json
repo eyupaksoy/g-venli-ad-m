@@ -1,0 +1,170 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account profile, role configuration (ELDERLY or FAMILY), pairing info, and monitoring/accessibility preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "User display name (1-60 chars)." },
+        "email": { "type": "string", "description": "User email address from Google Sign-In." },
+        "role": { "type": "string", "enum": ["ELDERLY", "FAMILY"], "description": "Account role." },
+        "pairingCode": { "type": "string", "description": "Optional 6-char uppercase pairing code for ELDERLY accounts." },
+        "linkedElderId": { "type": "string", "description": "Optional UID of linked elderly user for FAMILY accounts." },
+        "linkedElderName": { "type": "string", "description": "Optional display name of linked elderly user." },
+        "relationLabel": { "type": "string", "description": "Optional relationship label (e.g., Kızı, Oğlu)." },
+        "caregiverUids": { "type": "array", "description": "Bounded list (max 10) of paired family caregiver UIDs." },
+        "inactivityThresholdMinutes": { "type": "integer", "description": "Minutes of inactivity before check-in (1-720)." },
+        "responseTimeoutSeconds": { "type": "integer", "description": "Seconds to wait for elderly response before notifying family (15-600)." },
+        "sensitivityLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"], "description": "Accelerometer motion threshold sensitivity." },
+        "monitoringEnabled": { "type": "boolean", "description": "Whether background mobility monitoring is enabled." },
+        "highContrastMode": { "type": "boolean", "description": "High contrast accessibility toggle." },
+        "largeTextMode": { "type": "boolean", "description": "Extra large text accessibility toggle." },
+        "darkThemeMode": { "type": "boolean", "description": "Dark theme preference." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "userId", "displayName", "email", "role", "caregiverUids",
+        "inactivityThresholdMinutes", "responseTimeoutSeconds", "sensitivityLevel",
+        "monitoringEnabled", "highContrastMode", "largeTextMode", "darkThemeMode",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "PairingCode": {
+      "title": "PairingCode",
+      "description": "Secret 6-character pairing code created by an elderly user to allow secure family member linking.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "6-char uppercase alphanumeric code matching document ID." },
+        "elderId": { "type": "string", "description": "UID of the elderly user." },
+        "elderName": { "type": "string", "description": "Display name of the elderly user." },
+        "active": { "type": "boolean", "description": "Whether this pairing code is active." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "elderId", "elderName", "active", "createdAt", "updatedAt"]
+    },
+    "CaregiverLink": {
+      "title": "CaregiverLink",
+      "description": "Authorized family caregiver link stored under an elderly user's profile.",
+      "type": "object",
+      "properties": {
+        "elderId": { "type": "string", "description": "UID of the elderly user." },
+        "familyUid": { "type": "string", "description": "UID of the family caregiver." },
+        "familyName": { "type": "string", "description": "Display name of the caregiver." },
+        "familyEmail": { "type": "string", "description": "Email of the caregiver." },
+        "relationLabel": { "type": "string", "description": "Relationship label." },
+        "pairingCode": { "type": "string", "description": "Pairing code used to establish the link." },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["elderId", "familyUid", "familyName", "familyEmail", "relationLabel", "pairingCode", "active", "createdAt", "updatedAt"]
+    },
+    "MobilityStatus": {
+      "title": "MobilityStatus",
+      "description": "Real-time mobility monitoring state document for an elderly user.",
+      "type": "object",
+      "properties": {
+        "elderId": { "type": "string" },
+        "monitoringActive": { "type": "boolean" },
+        "state": { "type": "string", "enum": ["ACTIVE", "IDLE_WARNING", "CHECK_IN_SENT", "ALERT_TRIGGERED", "PAUSED"] },
+        "lastMotionEpochMs": { "type": "integer" },
+        "lastMagnitudeDelta": { "type": "number" },
+        "pendingCheckInId": { "type": "string" },
+        "pendingCheckInExpiresAtMs": { "type": "integer" },
+        "authorizedUids": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["elderId", "monitoringActive", "state", "lastMotionEpochMs", "lastMagnitudeDelta", "authorizedUids", "updatedAt"]
+    },
+    "Medication": {
+      "title": "Medication",
+      "description": "Scheduled medication reminder entry.",
+      "type": "object",
+      "properties": {
+        "elderId": { "type": "string" },
+        "name": { "type": "string" },
+        "dosage": { "type": "string" },
+        "hour": { "type": "integer" },
+        "minute": { "type": "integer" },
+        "dailyRepeat": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "authorizedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["elderId", "name", "dosage", "hour", "minute", "dailyRepeat", "active", "notes", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "MedicationLog": {
+      "title": "MedicationLog",
+      "description": "Historical record of a taken or missed medication dose.",
+      "type": "object",
+      "properties": {
+        "elderId": { "type": "string" },
+        "medicationId": { "type": "string" },
+        "medicationName": { "type": "string" },
+        "scheduledHour": { "type": "integer" },
+        "scheduledMinute": { "type": "integer" },
+        "scheduledDateKey": { "type": "string" },
+        "status": { "type": "string", "enum": ["TAKEN", "MISSED", "PENDING"] },
+        "takenAtEpochMs": { "type": "integer" },
+        "authorizedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["elderId", "medicationId", "medicationName", "scheduledHour", "scheduledMinute", "scheduledDateKey", "status", "authorizedUids", "createdAt", "updatedAt"]
+    },
+    "MobilityEvent": {
+      "title": "MobilityEvent",
+      "description": "Audit log of mobility check-ins, OK confirmations, inactivity alerts, and medication notifications.",
+      "type": "object",
+      "properties": {
+        "elderId": { "type": "string" },
+        "elderName": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["CHECK_IN_SENT", "RESPONDED_OK", "FAMILY_ALERT_INACTIVITY", "MEDICATION_TAKEN", "MEDICATION_MISSED", "MONITORING_STARTED", "MONITORING_STOPPED"] },
+        "severity": { "type": "string", "enum": ["INFO", "WARNING", "ALERT"] },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "acknowledgedByFamily": { "type": "boolean" },
+        "eventEpochMs": { "type": "integer" },
+        "authorizedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["elderId", "elderName", "eventType", "severity", "title", "message", "acknowledgedByFamily", "eventEpochMs", "authorizedUids", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles and monitoring preferences."
+    },
+    "/pairing_codes/{code}": {
+      "schema": { "$ref": "#/entities/PairingCode" },
+      "description": "Pairing codes mapped to elderly UIDs for secure family pairing."
+    },
+    "/users/{elderId}/caregivers/{familyUid}": {
+      "schema": { "$ref": "#/entities/CaregiverLink" },
+      "description": "Paired family caregivers authorized to monitor an elderly user."
+    },
+    "/users/{elderId}/status/{statusId}": {
+      "schema": { "$ref": "#/entities/MobilityStatus" },
+      "description": "Live mobility status document (statusId='mobility')."
+    },
+    "/users/{elderId}/medications/{medicationId}": {
+      "schema": { "$ref": "#/entities/Medication" },
+      "description": "Medication reminders configured for an elderly user."
+    },
+    "/users/{elderId}/medication_logs/{logId}": {
+      "schema": { "$ref": "#/entities/MedicationLog" },
+      "description": "Medication intake and missed dose logs."
+    },
+    "/users/{elderId}/mobility_events/{eventId}": {
+      "schema": { "$ref": "#/entities/MobilityEvent" },
+      "description": "Notification and alert history shared between elderly user and paired caregivers."
+    }
+  }
+}

@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Güvenli Adım</string>
+    <string name="app_subtitle">İlaçlarınızı hatırlatır, güvende olduğunuzu ailenize bildirir</string>
+    <string name="medical_disclaimer_short">Bu uygulama doktor veya acil yardım (112) yerine geçmez; sadece hatırlatma ve bilgilendirme içindir.</string>
+    <string name="sign_in_google">Başlamak İçin Dokun (Google)</string>
+    <string name="sign_out">Çıkış Yap</string>
+    <string name="nav_home">Ana Ekran</string>
+    <string name="nav_medications">İlaçlarım</string>
+    <string name="nav_events">Bildirimler</string>
+    <string name="nav_family">Ailem</string>
+    <string name="nav_settings">Ayarlar</string>
+    <string name="channel_monitoring_name">Hareketlilik Takibi</string>
+    <string name="channel_checkin_name">İyi Misiniz Kontrolü</string>
+    <string name="channel_medication_name">İlaç Hatırlatmaları</string>
+    <string name="channel_family_alert_name">Aile Acil Uyarıları</string>
+    <string name="action_im_okay">İyiyim</string>
+    <string name="action_took_medicine">İlacımı Aldım</string>
+</resources>

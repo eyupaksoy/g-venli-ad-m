@@ -1,0 +1,6 @@
+{
+  "name": "Güvenli Adım",
+  "description": "Evde yaşlı bireyler için hareketlilik takibi, akıllı ilaç hatırlatma ve aile bildirim uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

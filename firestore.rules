@@ -1,0 +1,449 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPairingCodeId(code) {
+      return code is string && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidAuthorizedUids(uids, elderId) {
+      return uids is list &&
+             uids.size() >= 1 &&
+             uids.size() <= 11 &&
+             elderId in uids &&
+             uids[0] is string;
+    }
+
+    function isValidCaregiverList(uids) {
+      return uids is list &&
+             uids.size() <= 10 &&
+             (uids.size() == 0 || uids[0] is string);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, uid) {
+      return data.userId == uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.role in ['ELDERLY', 'FAMILY'] &&
+             (!('pairingCode' in data) || isValidPairingCodeId(data.pairingCode)) &&
+             (!('linkedElderId' in data) || isValidId(data.linkedElderId)) &&
+             (!('linkedElderName' in data) || (data.linkedElderName is string && data.linkedElderName.size() <= 60)) &&
+             (!('relationLabel' in data) || (data.relationLabel is string && data.relationLabel.size() <= 40)) &&
+             isValidCaregiverList(data.caregiverUids) &&
+             data.inactivityThresholdMinutes is int && data.inactivityThresholdMinutes >= 1 && data.inactivityThresholdMinutes <= 720 &&
+             data.responseTimeoutSeconds is int && data.responseTimeoutSeconds >= 15 && data.responseTimeoutSeconds <= 600 &&
+             data.sensitivityLevel in ['LOW', 'MEDIUM', 'HIGH'] &&
+             data.monitoringEnabled is bool &&
+             data.highContrastMode is bool &&
+             data.largeTextMode is bool &&
+             data.darkThemeMode is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPairingCode(data, code) {
+      return data.code == code &&
+             isValidPairingCodeId(data.code) &&
+             isValidId(data.elderId) &&
+             data.elderName is string && data.elderName.size() >= 1 && data.elderName.size() <= 60 &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCaregiver(data, elderId, familyUid) {
+      return data.elderId == elderId &&
+             data.familyUid == familyUid &&
+             data.familyName is string && data.familyName.size() >= 1 && data.familyName.size() <= 60 &&
+             data.familyEmail is string && data.familyEmail.size() <= 120 &&
+             data.relationLabel is string && data.relationLabel.size() >= 1 && data.relationLabel.size() <= 40 &&
+             isValidPairingCodeId(data.pairingCode) &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMobilityStatus(data, elderId) {
+      return data.elderId == elderId &&
+             data.monitoringActive is bool &&
+             data.state in ['ACTIVE', 'IDLE_WARNING', 'CHECK_IN_SENT', 'ALERT_TRIGGERED', 'PAUSED'] &&
+             data.lastMotionEpochMs is int && data.lastMotionEpochMs >= 0 &&
+             (data.lastMagnitudeDelta is float || data.lastMagnitudeDelta is int) &&
+             (!('pendingCheckInId' in data) || isValidId(data.pendingCheckInId)) &&
+             (!('pendingCheckInExpiresAtMs' in data) || (data.pendingCheckInExpiresAtMs is int && data.pendingCheckInExpiresAtMs >= 0)) &&
+             isValidAuthorizedUids(data.authorizedUids, elderId) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMedication(data, elderId) {
+      return data.elderId == elderId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.dosage is string && data.dosage.size() <= 60 &&
+             data.hour is int && data.hour >= 0 && data.hour <= 23 &&
+             data.minute is int && data.minute >= 0 && data.minute <= 59 &&
+             data.dailyRepeat is bool &&
+             data.active is bool &&
+             data.notes is string && data.notes.size() <= 200 &&
+             isValidAuthorizedUids(data.authorizedUids, elderId) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMedicationLog(data, elderId) {
+      return data.elderId == elderId &&
+             isValidId(data.medicationId) &&
+             data.medicationName is string && data.medicationName.size() >= 1 && data.medicationName.size() <= 80 &&
+             data.scheduledHour is int && data.scheduledHour >= 0 && data.scheduledHour <= 23 &&
+             data.scheduledMinute is int && data.scheduledMinute >= 0 && data.scheduledMinute <= 59 &&
+             data.scheduledDateKey is string && data.scheduledDateKey.size() >= 4 && data.scheduledDateKey.size() <= 20 &&
+             data.status in ['TAKEN', 'MISSED', 'PENDING'] &&
+             (!('takenAtEpochMs' in data) || (data.takenAtEpochMs is int && data.takenAtEpochMs >= 0)) &&
+             isValidAuthorizedUids(data.authorizedUids, elderId) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMobilityEvent(data, elderId) {
+      return data.elderId == elderId &&
+             data.elderName is string && data.elderName.size() >= 1 && data.elderName.size() <= 60 &&
+             data.eventType in [
+               'CHECK_IN_SENT',
+               'RESPONDED_OK',
+               'FAMILY_ALERT_INACTIVITY',
+               'MEDICATION_TAKEN',
+               'MEDICATION_MISSED',
+               'MONITORING_STARTED',
+               'MONITORING_STOPPED'
+             ] &&
+             data.severity in ['INFO', 'WARNING', 'ALERT'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 300 &&
+             data.acknowledgedByFamily is bool &&
+             data.eventEpochMs is int && data.eventEpochMs >= 0 &&
+             isValidAuthorizedUids(data.authorizedUids, elderId) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+
+    match /pairing_codes/{code} {
+      // Single-document lookup by exact 6-char secret code only; no list scraping.
+      allow get: if isSignedIn() && isValidPairingCodeId(code);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidPairingCodeId(code) &&
+                       incoming().elderId == request.auth.uid &&
+                       incoming().keys().hasAll(['code', 'elderId', 'elderName', 'active', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['code', 'elderId', 'elderName', 'active', 'createdAt', 'updatedAt']) &&
+                       isValidPairingCode(incoming(), code);
+
+      allow update: if isSignedIn() &&
+                       isValidPairingCodeId(code) &&
+                       isValidPairingCode(incoming(), code) &&
+                       existing().elderId == request.auth.uid &&
+                       incoming().elderId == existing().elderId &&
+                       incoming().code == existing().code &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['elderName', 'active', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidPairingCodeId(code) && existing().elderId == request.auth.uid;
+    }
+
+    match /users/{userId} {
+      // Owner or an authorized paired caregiver may read the user's profile; listing users is forbidden.
+      allow get: if isSignedIn() &&
+                    isValidId(userId) &&
+                    (request.auth.uid == userId ||
+                     exists(/databases/$(database)/documents/users/$(userId)/caregivers/$(request.auth.uid)));
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'email', 'role', 'caregiverUids',
+                         'inactivityThresholdMinutes', 'responseTimeoutSeconds', 'sensitivityLevel',
+                         'monitoringEnabled', 'highContrastMode', 'largeTextMode', 'darkThemeMode',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'role', 'pairingCode',
+                         'linkedElderId', 'linkedElderName', 'relationLabel', 'caregiverUids',
+                         'inactivityThresholdMinutes', 'responseTimeoutSeconds', 'sensitivityLevel',
+                         'monitoringEnabled', 'highContrastMode', 'largeTextMode', 'darkThemeMode',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'role', 'pairingCode',
+                         'linkedElderId', 'linkedElderName', 'relationLabel', 'caregiverUids',
+                         'inactivityThresholdMinutes', 'responseTimeoutSeconds', 'sensitivityLevel',
+                         'monitoringEnabled', 'highContrastMode', 'largeTextMode', 'darkThemeMode',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /caregivers/{familyUid} {
+        allow get: if isSignedIn() &&
+                      isValidId(userId) &&
+                      isValidId(familyUid) &&
+                      (request.auth.uid == userId || request.auth.uid == familyUid);
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(familyUid) &&
+                         request.auth.uid == familyUid &&
+                         userId != familyUid &&
+                         incoming().keys().hasAll([
+                           'elderId', 'familyUid', 'familyName', 'familyEmail',
+                           'relationLabel', 'pairingCode', 'active', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'elderId', 'familyUid', 'familyName', 'familyEmail',
+                           'relationLabel', 'pairingCode', 'active', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCaregiver(incoming(), userId, familyUid) &&
+                         exists(/databases/$(database)/documents/pairing_codes/$(incoming().pairingCode)) &&
+                         get(/databases/$(database)/documents/pairing_codes/$(incoming().pairingCode)).data.elderId == userId &&
+                         get(/databases/$(database)/documents/pairing_codes/$(incoming().pairingCode)).data.active == true;
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(familyUid) &&
+                         isValidCaregiver(incoming(), userId, familyUid) &&
+                         (request.auth.uid == userId || request.auth.uid == familyUid) &&
+                         incoming().elderId == existing().elderId &&
+                         incoming().familyUid == existing().familyUid &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'familyName', 'familyEmail', 'relationLabel', 'active', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(familyUid) &&
+                         (request.auth.uid == userId || request.auth.uid == familyUid);
+      }
+
+      match /status/{statusId} {
+        allow get: if isSignedIn() &&
+                      isValidId(userId) &&
+                      isValidId(statusId) &&
+                      (request.auth.uid == userId ||
+                       exists(/databases/$(database)/documents/users/$(userId)/caregivers/$(request.auth.uid)));
+        allow list: if false;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(statusId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'elderId', 'monitoringActive', 'state', 'lastMotionEpochMs',
+                           'lastMagnitudeDelta', 'authorizedUids', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'elderId', 'monitoringActive', 'state', 'lastMotionEpochMs',
+                           'lastMagnitudeDelta', 'pendingCheckInId', 'pendingCheckInExpiresAtMs',
+                           'authorizedUids', 'updatedAt'
+                         ]) &&
+                         isValidMobilityStatus(incoming(), userId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(statusId) &&
+                         request.auth.uid == userId &&
+                         isValidMobilityStatus(incoming(), userId) &&
+                         incoming().elderId == existing().elderId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'monitoringActive', 'state', 'lastMotionEpochMs',
+                           'lastMagnitudeDelta', 'pendingCheckInId', 'pendingCheckInExpiresAtMs',
+                           'authorizedUids', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(statusId) && request.auth.uid == userId;
+      }
+
+      match /medications/{medicationId} {
+        allow get: if isSignedIn() &&
+                      isValidId(userId) &&
+                      isValidId(medicationId) &&
+                      (request.auth.uid == userId ||
+                       request.auth.uid in existing().authorizedUids ||
+                       exists(/databases/$(database)/documents/users/$(userId)/caregivers/$(request.auth.uid)));
+
+        // Zero get()/exists() in allow list: relies on elderId path or denormalized authorizedUids array
+        allow list: if isSignedIn() &&
+                       (request.auth.uid == userId ||
+                        request.auth.uid in resource.data.authorizedUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(medicationId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'elderId', 'name', 'dosage', 'hour', 'minute',
+                           'dailyRepeat', 'active', 'notes', 'authorizedUids',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'elderId', 'name', 'dosage', 'hour', 'minute',
+                           'dailyRepeat', 'active', 'notes', 'authorizedUids',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMedication(incoming(), userId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(medicationId) &&
+                         request.auth.uid == userId &&
+                         isValidMedication(incoming(), userId) &&
+                         incoming().elderId == existing().elderId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'dosage', 'hour', 'minute', 'dailyRepeat',
+                           'active', 'notes', 'authorizedUids', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(medicationId) &&
+                         request.auth.uid == userId;
+      }
+
+      match /medication_logs/{logId} {
+        allow get: if isSignedIn() &&
+                      isValidId(userId) &&
+                      isValidId(logId) &&
+                      (request.auth.uid == userId ||
+                       request.auth.uid in existing().authorizedUids ||
+                       exists(/databases/$(database)/documents/users/$(userId)/caregivers/$(request.auth.uid)));
+
+        allow list: if isSignedIn() &&
+                       (request.auth.uid == userId ||
+                        request.auth.uid in resource.data.authorizedUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(logId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'elderId', 'medicationId', 'medicationName',
+                           'scheduledHour', 'scheduledMinute', 'scheduledDateKey',
+                           'status', 'authorizedUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'elderId', 'medicationId', 'medicationName',
+                           'scheduledHour', 'scheduledMinute', 'scheduledDateKey',
+                           'status', 'takenAtEpochMs', 'authorizedUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMedicationLog(incoming(), userId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(logId) &&
+                         request.auth.uid == userId &&
+                         isValidMedicationLog(incoming(), userId) &&
+                         incoming().elderId == existing().elderId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'status', 'takenAtEpochMs', 'authorizedUids', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(logId) &&
+                         request.auth.uid == userId;
+      }
+
+      match /mobility_events/{eventId} {
+        allow get: if isSignedIn() &&
+                      isValidId(userId) &&
+                      isValidId(eventId) &&
+                      (request.auth.uid == userId ||
+                       request.auth.uid in existing().authorizedUids ||
+                       exists(/databases/$(database)/documents/users/$(userId)/caregivers/$(request.auth.uid)));
+
+        allow list: if isSignedIn() &&
+                       (request.auth.uid == userId ||
+                        request.auth.uid in resource.data.authorizedUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(eventId) &&
+                         request.auth.uid == userId &&
+                         incoming().keys().hasAll([
+                           'elderId', 'elderName', 'eventType', 'severity',
+                           'title', 'message', 'acknowledgedByFamily',
+                           'eventEpochMs', 'authorizedUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'elderId', 'elderName', 'eventType', 'severity',
+                           'title', 'message', 'acknowledgedByFamily',
+                           'eventEpochMs', 'authorizedUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMobilityEvent(incoming(), userId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(eventId) &&
+                         isValidMobilityEvent(incoming(), userId) &&
+                         incoming().elderId == existing().elderId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (request.auth.uid == userId &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'acknowledgedByFamily', 'authorizedUids', 'updatedAt'
+                            ])) ||
+                           ((request.auth.uid in existing().authorizedUids ||
+                             exists(/databases/$(database)/documents/users/$(userId)/caregivers/$(request.auth.uid))) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'acknowledgedByFamily', 'updatedAt'
+                            ]))
+                         );
+
+        allow delete: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(eventId) &&
+                         request.auth.uid == userId;
+      }
+    }
+  }
+}
